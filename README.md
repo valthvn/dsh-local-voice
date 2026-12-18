@@ -12,7 +12,7 @@
 
 - **Expanded local catalog** — 14 models (was 8): Parakeet TDT 0.6B Ultra and v2, Canary 180M Flash, Moonshine v2 Tiny/Base, Omnilingual ASR 300M (1,600+ languages), alongside Whisper Tiny → Large v3, Parakeet v3 and Moonshine v1.
 - **Cloud providers** — OpenAI, Google Gemini, xAI Grok, Groq and Mistral, each configurable with a model choice and API key.
-- **Settings page in DSH** — **Plugins → DSH Local Voice**: enable or disable local models and cloud services, choose the cloud model, and add, replace or remove API keys. A shortcut also appears on the official Voice input bundle's page.
+- **Settings page in DSH** — **Plugins → Local and cloud voice input**: enable or disable local models and cloud services, choose the cloud model, and add, replace or remove API keys. A shortcut also appears on the official Voice input bundle's page.
 - **Current DSH APIs** — built for DSH `0.3.0-rc.4`: optional `speechToText` dependency, live provider reconciliation on settings changes, classified recognition errors, and credential-store key handling.
 - **Fixes and hardening** — canonical WAV validation shared by local and cloud paths, download verification, translations and vocabulary hints, `engines.dsh` declaration, and offline unit tests plus real local end-to-end tests.
 
@@ -65,23 +65,26 @@ Endpoint, model and limit facts were checked against vendor documentation on 202
    github:valthvn/dsh-local-voice
    ```
    Or use the CLI: `dsh plugin --profile desktop install github:valthvn/dsh-local-voice`.
-3. Open **Plugins → DSH Local Voice** to choose models and cloud providers (the page appears as a section on the bundle's page).
+3. Open **Plugins → Local and cloud voice input** to choose models and cloud providers (the page appears as a section on the bundle's page).
 4. In a session, click the microphone and open the provider/language controls. Local models appear as **local recognition**; cloud services appear as **cloud recognition**. For a cloud provider, the first use may require choosing it explicitly (see *Automatic selection* below).
 
 The plugin is compatible with DSH `^0.3.0-rc.4` (`engines.dsh`). Updating DSH may require a newer plugin release; the plugin declares its supported range so DSH can refuse it clearly instead of failing at runtime.
 
 ## Using the settings page
 
-**Plugins → DSH Local Voice** (also reachable from a shortcut card on the official Voice input bundle's page):
+**Plugins → Local and cloud voice input** (also reachable from a shortcut card on the official Voice input bundle's page):
 
-- **Cloud providers** — per service: on/off switch, model selector, key status (configured/not, masked preview and source), **Replace**/**Remove**, and a password field with a reveal toggle for a new key. Links open the vendor's key page and documentation.
-- **Local models** — checkboxes for every catalog model, with download size, language coverage and a note to prepare the model in Voice input settings.
-- **Voice input settings** opens the official bundle's page, where you choose the active provider, language, input device, download source, and prepare/download local models.
+- **Cloud providers** — per service: an **Enabled** switch (whether the service is offered in the voice picker), a model selector, key status (configured/not, masked preview, source and credential reference), **Replace**, **Remove saved key**, and a password field with a reveal toggle for a new key. Links open the vendor's key page and documentation. A service needs both its switch on and an API key to transcribe.
+- **Local models** — checkboxes for every catalog model (whether it is offered in the voice picker), with download size and language-detection notes. Each model is downloaded only when you prepare it in Voice input settings.
+- The status pills at the top summarise how many models/services are offered and name the active voice provider. When the active provider is a cloud service without a key, a disabled service, or an unoffered local model, the pill turns amber and explains what to do.
+- **Open Voice input settings** opens the official bundle's page, where you choose the active provider, language, input device, download source, and prepare/download local models.
 
 API keys are saved through DSH's **credentials** service, not in the plugin's configuration:
 - They appear in the same store as other DSH credentials (e.g. `~/.dsh/.credentials.yaml`) and can also come from the launch environment or `.env` files (stored value wins).
-- The plugin UI never displays a full stored key; it shows only the provider's masked preview.
-- Saving a key re-inspects readiness immediately; removing it makes the cloud provider unavailable until a key is configured again.
+- The plugin UI never displays a full stored key; it shows only the provider's masked preview and whether the value is saved in DSH, inherited from the environment, or from a `.env` file.
+- **Remove saved key** removes only a value stored in DSH. A key supplied by the environment or a `.env` file cannot be removed from this page: the UI explains that it is inherited, and after removing a saved override it reports that the inherited value still applies. Change or unset the variable where it is defined to remove it.
+- Saving a key re-inspects readiness immediately. A service with no key (or whose key was removed and has no inherited fallback) reports a failure with a message pointing to this page; it does not pretend to be a DeepSeek sign-in.
+- For Google, saving writes `GEMINI_API_KEY`; a key configured only as `GOOGLE_API_KEY` is also accepted and shown as inherited. Removing a saved key removes only the references that DSH stores.
 
 ### Automatic provider selection
 
@@ -97,7 +100,7 @@ The official **Voice input** bundle chooses its default provider with its own `s
 
 Provider ids are `local-<model id>` and `cloud-<service id>`. The plugin does not edit the official bundle's configuration for you. Selecting a provider explicitly in the official settings page is the simplest way to try one.
 
-When a cloud key is missing, the cloud provider is reported as failed with an actionable message (open DSH Local Voice settings to add the key); it does not masquerade as a DeepSeek sign-in. If a cloud request fails with a rate limit, timeout, unavailability, invalid audio or a generic service error, the official UI shows its localized message. Key and billing errors carry the provider's own wording so they are not confused with DeepSeek-specific messages.
+When a cloud key is missing, the cloud provider is reported as failed with an actionable message (open the plugin settings to add the key); it does not masquerade as a DeepSeek sign-in. If a cloud request fails with a rate limit, timeout, unavailability, invalid audio or a generic service error, the official UI shows its localized message. Key and billing errors carry the provider's own wording so they are not confused with DeepSeek-specific messages. These host-side cloud diagnostics are in English regardless of the DSH UI language.
 
 ## Configuration
 
@@ -206,6 +209,8 @@ The plugin's test suite includes:
 - Local model preparation (download) happens in the official Voice input settings; this plugin's page links there but does not download models itself.
 - Canary and Omnilingual do not detect languages; `auto` falls back to English for Canary and is the only option for Omnilingual.
 - The official Voice input UI's recovery messages for `sign-in-required`, `api-key-invalid` and `quota-exceeded` name DeepSeek. Third-party cloud providers avoid those codes and show their own key/billing messages instead.
+- The plugin's settings page is localized in English and French; other DSH UI languages fall back to English. Host-side cloud error messages (shown by the official voice toolbar) are always in English.
+- Revoking a key from the environment or a `.env` file is done outside DSH; the plugin page only removes values it stored in DSH's credential store.
 - Cloud vendors can change model ids or limits. If a call fails with a "model not found" or "request rejected" message, check the vendor documentation and pick another model or override `cloudBaseURLs`.
 - The plugin does not implement a custom microphone UI; it extends the official Voice input bundle's provider registry. The official bundle remains responsible for microphone capture, the provider picker and language selection.
 

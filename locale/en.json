@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Local and cloud voice input",
-    "description": "Adds local Whisper, Parakeet, Canary, Moonshine and Omnilingual models plus cloud providers (OpenAI, Google Gemini, xAI Grok, Groq, Mistral) to the official Voice input bundle. Choose models and add API keys in Plugins → DSH Local Voice. Keys are stored in DSH's credential store; recordings are sent to the selected cloud service only when you use it. Requires the Voice input bundle for the microphone and provider picker. Local models run on CPU and download on first preparation.",
+    "description": "Adds local Whisper, Parakeet, Canary, Moonshine and Omnilingual models plus cloud providers (OpenAI, Google Gemini, xAI Grok, Groq, Mistral) to the official Voice input bundle. Choose models and add API keys in Plugins → Local and cloud voice input. Keys are stored in DSH's credential store; recordings are sent to the selected cloud service only when you use it. Requires the Voice input bundle for the microphone and provider picker. Local models run on CPU and download on first preparation.",
     "detail": "docs/DETAIL.md"
   }
 }

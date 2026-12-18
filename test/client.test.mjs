@@ -100,14 +100,14 @@ function makeHarness(overrides = {}) {
 						else if (op.path[0] === "cloudProviders") state.cloudProviders[op.path[1]][op.path[2]] = op.value;
 					}
 					state.revision++;
-					return { ok: true, value: { ns, revision: state.revision, value: { models: state.models, cloudProviders: state.cloudProviders } } };
+					return { ok: true, value: { ns, revision: state.revision, value: { models: [...state.models], cloudProviders: structuredClone(state.cloudProviders) } } };
 				}
 			},
 			credentials: {
 				async describe(refs) {
 					calls.describeKeys++;
 					assert.deepEqual(refs, KEYS);
-					return { ok: true, value: state.keys };
+					return { ok: true, value: { ...(state.envKeys ?? {}), ...state.keys } };
 				},
 				async set(ref, value) {
 					calls.set.push({ ref, value });
@@ -192,8 +192,8 @@ test("settings page loads, shows status, and saves keys, models, and service swi
 		const text = container.textContent;
 		assert.match(text, /Cloud providers/);
 		assert.match(text, /Local models/);
-		assert.match(text, /2 local models on · 5 cloud services on/);
-		assert.match(text, /Active voice provider: cloud-openai/);
+		assert.match(text, /2 local models offered · 5 cloud services offered/);
+		assert.match(text, /Active voice provider: OpenAI/);
 		assert.equal(container.querySelectorAll(".dsh-lv-card[data-cloud]").length, 5);
 		assert.equal(container.querySelectorAll(".dsh-lv-model input[type=checkbox]").length, 14);
 
@@ -208,7 +208,7 @@ test("settings page loads, shows status, and saves keys, models, and service swi
 		assert.ok(google.querySelector('input[type="password"]'));
 
 		// "Open voice input settings" navigates to the official bundle.
-		const settingsButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "Voice input settings");
+		const settingsButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "Open Voice input settings");
 		await act(async () => { click(settingsButton); });
 		assert.deepEqual(harness.calls.openBundle, ["@deepseek-ai/dsh-experimental-voice-input-bundle"]);
 
@@ -238,7 +238,7 @@ test("settings page loads, shows status, and saves keys, models, and service swi
 		await flush();
 		assert.deepEqual(harness.calls.mutate.at(-1).ops, [{ op: "set", path: ["cloudProviders", "openai", "enabled"], value: false }]);
 		assert.equal(openai.querySelector('[role="switch"]').getAttribute("aria-checked"), "false");
-		assert.match(container.textContent, /4 cloud services on/);
+		assert.match(container.textContent, /4 cloud services offered/);
 
 		// Enable a local model (Whisper Tiny is the first unchecked entry).
 		const whisperTiny = [...container.querySelectorAll(".dsh-lv-model")].find((row) => row.textContent.includes("Whisper Tiny"));
@@ -250,7 +250,7 @@ test("settings page loads, shows status, and saves keys, models, and service swi
 		assert.equal(whisperTiny.querySelector("input[type=checkbox]").checked, true);
 
 		// Remove the OpenAI key with the inline confirmation.
-		const remove = [...openai.querySelectorAll("button")].find((button) => button.textContent === "Remove");
+		const remove = [...openai.querySelectorAll("button")].find((button) => button.textContent === "Remove saved key");
 		await act(async () => { click(remove); });
 		const confirm = [...openai.querySelectorAll("button")].find((button) => button.textContent === "Confirm removal");
 		await act(async () => { click(confirm); });
@@ -328,7 +328,7 @@ test("the voice bundle page links back to the plugin settings", async () => {
 	const voiceSubject = { kind: "bundle", pkg: { name: "@deepseek-ai/dsh-experimental-voice-input-bundle", rows: [] } };
 	const first = await render(entry.Component, propsFor(entry, harness, { t, subject: voiceSubject }));
 	try {
-		assert.match(first.container.textContent, /DSH Local Voice/);
+		assert.match(first.container.textContent, /Local and cloud voice input/);
 		const button = first.container.querySelector("button");
 		assert.ok(button);
 		assert.equal(button.disabled, false);
@@ -344,6 +344,25 @@ test("the voice bundle page links back to the plugin settings", async () => {
 	} finally {
 		await act(async () => { other.root.unmount(); });
 		other.container.remove();
+	}
+	const row = await render(entry.Component, propsFor(entry, harness, { t, subject: { kind: "row", pkg: { name: "@deepseek-ai/dsh-experimental-voice-input-bundle" } } }));
+	try {
+		assert.equal(row.container.textContent, "", "row pages do not repeat the shortcut section");
+	} finally {
+		await act(async () => { row.root.unmount(); });
+		row.container.remove();
+	}
+	const action = harness.slots.get("plugins.detail.actions:dsh-local-voice-action");
+	assert.ok(action, "header action registered");
+	const actionView = await render(action.Component, propsFor(action, harness, { t, subject: voiceSubject }));
+	try {
+		const button = actionView.container.querySelector("button");
+		assert.ok(button);
+		await act(async () => { click(button); });
+		assert.equal(harness.calls.openBundle.at(-1), "dsh-local-voice");
+	} finally {
+		await act(async () => { actionView.root.unmount(); });
+		actionView.container.remove();
 		harness.dispose();
 	}
 });
@@ -358,11 +377,127 @@ test("settings page stays usable when the voice bundle is off", async () => {
 	const t = translator(harness);
 	const { container, root } = await render(entry.Component, propsFor(entry, harness, { t, view: "page" }));
 	try {
-		assert.match(container.textContent, /official Voice input bundle is off/);
-		assert.match(container.textContent, /Voice input bundle is off/);
+		assert.match(container.textContent, /The Voice input service is not available/);
+		assert.match(container.textContent, /Voice input unavailable/);
 		assert.ok(container.querySelector('[data-cloud="openai"] [role="switch"]'));
 	} finally {
 		harness.ctx.remote.settings.describe = original;
+		await act(async () => { root.unmount(); });
+		container.remove();
+		harness.dispose();
+	}
+});
+
+
+test("a key from the environment is not presented as removable and still applies after a saved removal", async () => {
+	const harness = makeHarness({
+		keys: {},
+		envKeys: { GROQ_API_KEY: { configured: true, source: "env", writable: true } },
+		speech: { defaultProvider: "cloud-groq", language: "fr" }
+	});
+	const entry = harness.slots.get("plugins.bundle.config:dsh-local-voice");
+	const t = translator(harness);
+	const { container, root } = await render(entry.Component, propsFor(entry, harness, { t, view: "page" }));
+	try {
+		const groq = container.querySelector('[data-cloud="groq"]');
+		assert.match(container.textContent, /Active voice provider: Groq/);
+		assert.match(groq.textContent, /Configured/);
+		assert.match(groq.textContent, /From the environment/);
+		assert.match(groq.textContent, /Provided by the environment/);
+		assert.equal([...groq.querySelectorAll("button")].some((button) => button.textContent === "Remove saved key"), false);
+
+		// Saving a key overrides the environment value.
+		const replace = [...groq.querySelectorAll("button")].find((button) => button.textContent === "Replace");
+		await act(async () => { click(replace); });
+		const input = groq.querySelector('input[type="password"]');
+		await act(async () => { setInput(input, "gsk-saved-override"); });
+		await act(async () => { groq.querySelector("form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
+		await flush();
+		assert.deepEqual(harness.calls.set, [{ ref: "GROQ_API_KEY", value: "gsk-saved-override" }]);
+		assert.match(groq.textContent, /Saved in DSH/);
+		const remove = [...groq.querySelectorAll("button")].find((button) => button.textContent === "Remove saved key");
+		assert.ok(remove, "a saved key can be removed");
+
+		// Removing the saved override falls back to the environment value instead of claiming removal.
+		await act(async () => { click(remove); });
+		const confirm = [...groq.querySelectorAll("button")].find((button) => button.textContent === "Confirm removal");
+		await act(async () => { click(confirm); });
+		await flush();
+		assert.deepEqual(harness.calls.unset, ["GROQ_API_KEY"]);
+		assert.match(container.textContent, /GROQ_API_KEY from the environment or a \.env file still applies/);
+		assert.match(groq.textContent, /Configured/);
+		assert.match(groq.textContent, /From the environment/);
+		assert.equal([...groq.querySelectorAll("button")].some((button) => button.textContent === "Remove saved key"), false);
+	} finally {
+		await act(async () => { root.unmount(); });
+		container.remove();
+		harness.dispose();
+	}
+});
+
+test("missing cloud keys, disabled services, and save errors are reported beside the affected control", async () => {
+	const harness = makeHarness({
+		keys: {},
+		speech: { defaultProvider: "cloud-mistral", language: "fr" }
+	});
+	const entry = harness.slots.get("plugins.bundle.config:dsh-local-voice");
+	const t = translator(harness);
+	const { container, root } = await render(entry.Component, propsFor(entry, harness, { t, view: "page" }));
+	try {
+		const mistral = container.querySelector('[data-cloud="mistral"]');
+		assert.match(container.textContent, /Active voice provider: Mistral/);
+		assert.match(container.textContent, /has no API key yet/);
+		assert.equal([...container.querySelectorAll(".dsh-lv-pill")].find((pill) => pill.textContent.includes("Active voice provider")).getAttribute("data-tone"), "warn");
+
+		// Turning the selected service off changes the guidance instead of showing a green "active" pill.
+		await act(async () => { click(mistral.querySelector('[role="switch"]')); });
+		await flush();
+		assert.match(container.textContent, /is turned off below/);
+		assert.equal(container.querySelector('[data-cloud="mistral"] [role="switch"]').getAttribute("aria-checked"), "false");
+
+		// A failed cloud mutation is shown on that card, not only as a page-level error.
+		harness.state.mutateError = { code: "settings/rejected", message: "schema refused" };
+		await act(async () => { click(mistral.querySelector('[role="switch"]')); });
+		await flush();
+		assert.match(mistral.querySelector('[role="alert"]').textContent, /Could not save: schema refused/);
+		assert.equal(container.querySelector(".dsh-lv > .dsh-lv-alert"), null);
+		// Retrying clears the old card error on success.
+		await act(async () => { click(mistral.querySelector('[role="switch"]')); });
+		await flush();
+		assert.equal(mistral.querySelector('[role="alert"]'), null);
+
+		// A failed local mutation is shown beside the local models, and clears on retry.
+		harness.state.mutateError = { code: "settings/rejected", message: "local refused" };
+		const localSection = [...container.querySelectorAll(".dsh-lv-section")].find((section) => section.textContent.includes("Local models"));
+		const whisperTiny = [...localSection.querySelectorAll(".dsh-lv-model")].find((row) => row.textContent.includes("Whisper Tiny"));
+		await act(async () => { click(whisperTiny.querySelector("input[type=checkbox]")); });
+		await flush();
+		assert.match(localSection.querySelector('[role="alert"]').textContent, /Could not save: local refused/);
+		await act(async () => { click(whisperTiny.querySelector("input[type=checkbox]")); });
+		await flush();
+		assert.equal(localSection.querySelector('[role="alert"]'), null);
+	} finally {
+		await act(async () => { root.unmount(); });
+		container.remove();
+		harness.dispose();
+	}
+});
+
+test("local model metadata shows detection limits without duplicating language counts", async () => {
+	const harness = makeHarness();
+	const entry = harness.slots.get("plugins.bundle.config:dsh-local-voice");
+	const t = translator(harness);
+	const { container, root } = await render(entry.Component, propsFor(entry, harness, { t, view: "page" }));
+	try {
+		const omnilingual = [...container.querySelectorAll(".dsh-lv-model")].find((row) => row.textContent.includes("Omnilingual ASR 300M"));
+		assert.match(omnilingual.textContent, /No language hint is supported/);
+		assert.ok(!omnilingual.textContent.includes("auto, en"));
+		const canary = [...container.querySelectorAll(".dsh-lv-model")].find((row) => row.textContent.includes("Canary 180M Flash"));
+		assert.match(canary.textContent, /Does not detect the language/);
+		const whisper = [...container.querySelectorAll(".dsh-lv-model")].find((row) => row.textContent.includes("Whisper Small"));
+		assert.match(whisper.textContent, /Detects language automatically/);
+		assert.ok(!whisper.textContent.includes("101 languages"));
+	} finally {
 		await act(async () => { root.unmount(); });
 		container.remove();
 		harness.dispose();
