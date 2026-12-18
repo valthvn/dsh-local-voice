@@ -1,5 +1,6 @@
-# Adds local Whisper / Parakeet / Moonshine providers to the voice input registry.
-# Requires the official "Voice input" bundle (speech-to-text service + microphone UI) to be enabled.
+# Registers the local and cloud speech providers on DeepSeek Harness's speech-to-text registry.
+# Requires the official "Voice input" bundle (speech-to-text service + microphone UI) to be enabled;
+# the row itself stays active without it so its settings and API keys remain configurable.
 - insert:
     - id: speech-to-text-local-voice
       name: 'dsh-local-voice'

@@ -1,6 +1,7 @@
 {
   "meta": {
-    "title": "Saisie vocale locale multi-modèles",
-    "description": "Nécessite le bundle officiel Saisie vocale. Ajoute Whisper, Parakeet v3 et Moonshine en local : 99 langues, mots personnalisés, suppression des hésitations."
+    "title": "Saisie vocale locale et cloud",
+    "description": "Ajoute des modèles locaux Whisper, Parakeet, Canary, Moonshine et Omnilingual ainsi que des fournisseurs cloud (OpenAI, Google Gemini, xAI Grok, Groq, Mistral) au bundle officiel Saisie vocale. Choisissez les modèles et saisissez les clés API dans Plugins → DSH Local Voice. Les clés sont stockées dans le coffre d'identifiants de DSH ; les enregistrements ne sont envoyés au service cloud choisi que lorsque vous l'utilisez. Nécessite le bundle Saisie vocale pour le micro et le sélecteur de fournisseur. Les modèles locaux tournent sur le processeur et se téléchargent à la première préparation.",
+    "detail": "docs/DETAIL.fr.md"
   }
 }

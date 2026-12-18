@@ -1,22 +1,32 @@
 {
   "name": "dsh-local-voice",
-  "version": "0.1.0",
-  "description": "Local multi-model voice input for DeepSeek Harness (Whisper, Parakeet v3, Moonshine; 99 languages). Requires the official Voice input bundle.",
+  "version": "0.2.0",
+  "description": "Local and cloud multi-model voice input for DeepSeek Harness (Whisper, Parakeet, Moonshine, Canary; OpenAI, Google Gemini, xAI Grok, Groq, Mistral). Requires the official Voice input bundle.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./client": "./lib/client.js"
   },
   "files": [
     "lib/*.js",
+    "lib/cloud/*.js",
     "locale/*.json",
     "cordis.patch.yml",
+    "docs",
+    "icon.svg",
     "README.md",
     "LICENSE"
   ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node test/e2e.mjs",
+    "check": "node --check lib/*.js lib/cloud/*.js lib/client.js"
+  },
   "license": "MIT",
   "keywords": [
     "deepseek-harness",
@@ -24,27 +34,55 @@
     "speech-to-text",
     "whisper",
     "parakeet",
+    "canary",
+    "moonshine",
     "voice",
-    "sherpa-onnx"
+    "sherpa-onnx",
+    "openai",
+    "gemini",
+    "grok",
+    "groq",
+    "mistral"
   ],
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "sherpa-onnx-node": "1.13.8"
   },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
+  "devDependencies": {
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.4",
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=24.9.0",
+    "dsh": "^0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/valthvn/dsh-local-voice.git"
   },
-  "homepage": "https://github.com/valthvn/dsh-local-voice#readme"
+  "homepage": "https://github.com/valthvn/dsh-local-voice#readme",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-experimental-speech-to-text": ">=0.3.0-rc.4 <0.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-experimental-speech-to-text": {
+      "optional": true
+    }
+  }
 }

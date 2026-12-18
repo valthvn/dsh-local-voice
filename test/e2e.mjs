@@ -1,15 +1,17 @@
 /**
- * End-to-end smoke test outside DeepSeek Harness: fakes the `speechToText` registry and `subprocess`
- * services, prepares one model (real download + SHA-256 check), then transcribes a WAV file.
+ * End-to-end smoke test outside DeepSeek Harness: fakes the `speechToText` registry and
+ * `subprocess` services, prepares one local model (real download + SHA-256 check unless cached),
+ * then transcribes a 16 kHz mono PCM16 WAV file.
  *
- *   node test/e2e.mjs <model-id> <file.wav> <language> <dataRoot>
+ *   node test/e2e.mjs <model-id> <file.wav> <language> <dataRoot> [translate]
  */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import * as plugin from "../lib/index.js";
+import { CLOUD_SERVICES } from "../lib/cloud/catalog.js";
 
-const [modelId = "whisper-tiny", wavPath, language = "auto", dataRoot] = process.argv.slice(2);
-if (!wavPath || !dataRoot) throw new Error("usage: node test/e2e.mjs <model-id> <file.wav> <language> <dataRoot>");
+const [modelId = "whisper-tiny", wavPath, language = "auto", dataRoot, translateArg] = process.argv.slice(2);
+if (!wavPath || !dataRoot) throw new Error("usage: node test/e2e.mjs <model-id> <file.wav> <language> <dataRoot> [translate]");
 
 /** Re-pack any PCM16 mono 16 kHz WAV (possibly with extra chunks) into the canonical 44-byte header form. */
 function canonicalWave(bytes) {
@@ -29,15 +31,34 @@ function canonicalWave(bytes) {
 
 const providers = [];
 const effects = [];
+const listeners = new Map();
 const ctx = {
-	logger: { warn: console.warn },
-	effect: (fn) => effects.push(fn()),
-	speechToText: { register: (provider) => { providers.push(provider); return async () => {}; } },
+	logger: { warn: (...args) => console.warn("[warn]", ...args), error: (...args) => console.error("[error]", ...args) },
+	get() { return undefined; },
+	effect(fn) { const dispose = fn(); if (typeof dispose === "function") effects.push(dispose); },
+	on(event, listener) {
+		if (!listeners.has(event)) listeners.set(event, new Set());
+		listeners.get(event).add(listener);
+		return () => listeners.get(event)?.delete(listener);
+	},
+	inject(names, callback) {
+		const available = new Set(["speechToText", "subprocess"]);
+		if (names.every((name) => available.has(name))) callback(ctx);
+	},
+	speechToText: {
+		register(provider) {
+			providers.push(provider);
+			return async () => {
+				const index = providers.indexOf(provider);
+				if (index >= 0) providers.splice(index, 1);
+			};
+		}
+	},
 	subprocess: {
 		spawn({ argv, cwd, env, stdio }) {
 			const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
 			let stderr = "";
-			child.stderr.on("data", (c) => { stderr += c; });
+			child.stderr.on("data", (chunk) => { stderr += chunk; });
 			const done = new Promise((resolve) => child.on("exit", resolve));
 			return {
 				stdout: child.stdout,
@@ -50,34 +71,44 @@ const ctx = {
 	}
 };
 
-plugin.apply(ctx, plugin.Config({ dataRoot, models: [modelId], removeFillerWords: true, customWords: ["DeepSeek Harness"] }));
-const provider = providers[0];
+const disabledCloud = Object.fromEntries(Object.keys(CLOUD_SERVICES).map((id) => [id, { enabled: false, defaultModel: CLOUD_SERVICES[id].defaultModel }]));
+plugin.apply(ctx, plugin.Config({
+	dataRoot,
+	models: [modelId],
+	cloudProviders: disabledCloud,
+	removeFillerWords: true,
+	customWords: ["DeepSeek Harness"],
+	translateToEnglish: translateArg === "translate"
+}));
+
+const provider = providers.find((candidate) => candidate.info.id === `local-${modelId}`);
+if (!provider) throw new Error(`local-${modelId} was not registered; registered: ${providers.map((p) => p.info.id).join(", ")}`);
 console.log("provider:", provider.info.id, "-", provider.info.name, `(${provider.info.languages.length} languages)`);
 
 const settle = () => new Promise((resolve) => {
 	const check = () => {
 		const { phase } = provider.preparation.snapshot();
 		if (["ready", "standby", "unprepared", "failed", "cancelled"].includes(phase)) return resolve(provider.preparation.snapshot());
-		setTimeout(check, 200);
+		setTimeout(check, 100);
 	};
 	check();
 });
 
 let last = "";
 provider.preparation.subscribe(() => {
-	const s = provider.preparation.snapshot();
-	const line = s.phase === "downloading" ? `downloading ${s.resource} ${Math.round(100 * s.completedBytes / s.totalBytes)}%` : s.phase;
+	const state = provider.preparation.snapshot();
+	const line = state.phase === "downloading" ? `downloading ${state.resource} ${Math.round(100 * state.completedBytes / state.totalBytes)}%` : state.phase;
 	if (line !== last && (!line.startsWith("downloading") || line.endsWith("0%"))) console.log("  ", line);
 	last = line;
 });
 
 console.log("after inspect:", (await settle()).phase);
-await new Promise((r) => setTimeout(r, 100)); // let the inspection task release its slot
+await new Promise((resolve) => setTimeout(resolve, 100)); // let the inspection task release its slot
 provider.preparation.prepare();
-await new Promise((r) => setTimeout(r, 300));
+await new Promise((resolve) => setTimeout(resolve, 300));
 const prepared = await settle();
 console.log("after prepare:", prepared.phase, prepared.message ?? "");
-if (prepared.phase === "failed") process.exit(1);
+if (prepared.phase === "failed") process.exitCode = 1;
 
 const audio = canonicalWave(readFileSync(wavPath));
 const result = await provider.transcribe({ audio, language }, new AbortController().signal);
