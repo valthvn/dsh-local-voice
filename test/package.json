@@ -1,0 +1,11 @@
+{
+  "name": "dsh-local-voice-tests",
+  "private": true,
+  "type": "module",
+  "description": "Test-only dependencies for dsh-local-voice; kept out of the plugin package so profile installs stay lean.",
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

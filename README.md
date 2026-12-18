@@ -8,7 +8,7 @@
 > That bundle provides the microphone button, the provider picker and the speech-to-text service; this plugin only adds more providers to it.
 > If the official bundle is off, the plugin's settings page still works (API keys and model choices can be prepared), but no microphone or provider picker appears until you enable it.
 
-## What changed in 0.2.0
+## What changed in 0.2.x
 
 - **Expanded local catalog** — 14 models (was 8): Parakeet TDT 0.6B Ultra and v2, Canary 180M Flash, Moonshine v2 Tiny/Base, Omnilingual ASR 300M (1,600+ languages), alongside Whisper Tiny → Large v3, Parakeet v3 and Moonshine v1.
 - **Cloud providers** — OpenAI, Google Gemini, xAI Grok, Groq and Mistral, each configurable with a model choice and API key.
@@ -186,8 +186,8 @@ The settings page writes the first reference for each service. A key can also be
 ## Testing outside DeepSeek Harness
 
 ```bash
-npm install
-npm test                      # unit and integration tests (local and cloud, mocked HTTP)
+npm install                   # runtime dependencies of the plugin
+npm test                      # installs test-only deps under test/ and runs the suite
 
 # One real local model, real download/verification, real transcription:
 node test/e2e.mjs parakeet-v3 test/fr-16k.wav fr /absolute/data/dir

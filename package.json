@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-voice",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local and cloud multi-model voice input for DeepSeek Harness (Whisper, Parakeet, Moonshine, Canary; OpenAI, Google Gemini, xAI Grok, Groq, Mistral). Requires the official Voice input bundle.",
   "type": "module",
   "main": "lib/index.js",
@@ -24,6 +24,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "pretest": "npm --prefix test install --no-audit --no-fund --silent",
     "test:e2e": "node test/e2e.mjs",
     "check": "node --check lib/*.js lib/cloud/*.js lib/client.js"
   },
@@ -47,12 +48,6 @@
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.1",
     "sherpa-onnx-node": "1.13.8"
-  },
-  "devDependencies": {
-    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.4",
-    "jsdom": "^26.1.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
   },
   "engines": {
     "node": ">=24.9.0",
